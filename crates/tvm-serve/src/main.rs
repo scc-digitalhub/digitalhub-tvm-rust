@@ -181,7 +181,9 @@ fn to_tensor_metadata(s: &tvm_relax::TensorSpec) -> TensorMetadata {
     };
     TensorMetadata {
         name: s.name.clone(),
-        datatype: tvm_to_v2_dtype(&s.dtype).to_string(),
+        datatype: tvm_to_v2_dtype(&s.dtype)
+            .expect("model dtype validated at startup")
+            .to_string(),
         shape: s.shape.clone(),
         parameters,
     }

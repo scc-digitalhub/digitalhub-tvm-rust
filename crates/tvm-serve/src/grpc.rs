@@ -80,7 +80,9 @@ impl GrpcInferenceService for InferenceService {
         let m = &self.handle.metadata;
         let mk = |s: &tvm_relax::TensorSpec| TensorMetadata {
             name: s.name.clone(),
-            datatype: crate::protocol::tvm_to_v2_dtype(&s.dtype).to_string(),
+            datatype: crate::protocol::tvm_to_v2_dtype(&s.dtype)
+                .expect("model dtype validated at startup")
+                .to_string(),
             shape: s.shape.clone(),
         };
         Ok(Response::new(ModelMetadataResponse {

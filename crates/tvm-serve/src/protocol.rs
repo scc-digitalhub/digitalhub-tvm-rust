@@ -270,9 +270,9 @@ pub fn validate_shape(idx: usize, shape: &[i64], data_len: usize) -> Result<(), 
 }
 
 /// TVM dtype (e.g. `"float32"`) → Open Inference v2 datatype (e.g. `"FP32"`).
-pub fn tvm_to_v2_dtype(dt: &str) -> &'static str {
-    match dt {
-        "float32" => "FP32",
+pub fn tvm_to_v2_dtype(dt: &str) -> Option<&'static str> {
+    Some(match dt {
+        "" | "float32" => "FP32",
         "float64" => "FP64",
         "int64" => "INT64",
         "int32" => "INT32",
@@ -282,8 +282,8 @@ pub fn tvm_to_v2_dtype(dt: &str) -> &'static str {
         "uint16" => "UINT16",
         "uint32" => "UINT32",
         "uint64" => "UINT64",
-        _ => "FP32",
-    }
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

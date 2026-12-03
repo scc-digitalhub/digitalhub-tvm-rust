@@ -458,7 +458,9 @@ impl Handle {
                 )));
             }
             let spec = &self.metadata.inputs[idx];
-            let datatype = crate::protocol::tvm_to_v2_dtype(&spec.dtype);
+            let datatype = crate::protocol::tvm_to_v2_dtype(&spec.dtype).ok_or_else(|| {
+                ServeErr::Internal(format!("unsupported model dtype: {}", spec.dtype))
+            })?;
             if i.data.datatype() != datatype {
                 return Err(ServeErr::BadRequest(format!(
                     "input '{}': expected datatype {datatype}, got {}",
@@ -504,12 +506,8 @@ pub fn start(model_dir: &str, model_name: String, workers: usize) -> anyhow::Res
         std::env::consts::ARCH,
     )?;
     // Fail fast at startup on an unservable dtype rather than per-request; FP16/bool deferred.
-    const SUPPORTED: &[&str] = &[
-        "float32", "float64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32",
-        "uint64",
-    ];
     for t in meta.inputs.iter().chain(meta.outputs.iter()) {
-        if !t.dtype.is_empty() && !SUPPORTED.contains(&t.dtype.as_str()) {
+        if crate::protocol::tvm_to_v2_dtype(&t.dtype).is_none() {
             anyhow::bail!(
                 "model tensor '{}' declares dtype '{}': not supported by this serve image \
                  (FP16 and others are deferred)",
@@ -582,6 +580,7 @@ pub fn start(model_dir: &str, model_name: String, workers: usize) -> anyhow::Res
             .map_err(|e| anyhow::anyhow!("model load failed: {e}"))?;
     }
 
+    eprintln!("[tvm-serve] model={model_name} backend={backend:?} workers={workers} ready");
     Ok(Handle {
         tx,
         metadata: meta,

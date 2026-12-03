@@ -25,7 +25,7 @@ dhcli download model -p my-project -n my-model-amd64 -d ./my-model   # model.so 
 docker run --rm -p 8080:8080 -p 9000:9000 \
   -v "$PWD/my-model:/shared/model" \
   -e TVM_MODEL_NAME=my-model \
-  ghcr.io/scc-digitalhub/tvm-runtime-rust:0.26.0-r2
+  ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0
 
 curl http://localhost:8080/v2/models/my-model
 ```
@@ -175,8 +175,7 @@ docker run --rm --gpus all -p 8080:8080 -p 9000:9000 \
 For Jetson, use the ARM64 image and GPU container configuration compatible with its
 installed JetPack stack. Start with one worker; every worker has a separate model
 copy and GPU memory allocation. CORE reuses `image`, GPU `profile`, `resources.gpu`
-and `envs`. Set `so_model_path` to the versioned Model key returned by the selected
-Compile Run. Selecting a profile does not choose or recompile a Model.
+and `envs`. Use a profile with the matching CUDA serving target, or pin the compiled Model with `so_model_path`.
 
 The intended Jetson baseline is JetPack 7.2 / L4T 39.2 / CUDA 13.2.1 / Ubuntu 24.04.
 Actual Jetson and AMD64 NVIDIA execution, accuracy, tuning and performance remain
@@ -185,22 +184,18 @@ Actual Jetson and AMD64 NVIDIA execution, accuracy, tuning and performance remai
 
 ## Use from DigitalHub CORE
 
-Set `RUNTIME_TVM_SERVE=ghcr.io/scc-digitalhub/tvm-runtime-rust:0.26.0-r2`
+Set `RUNTIME_TVM_SERVE=ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0`
 on CORE to use Rust by default, or set `image` on one serve Run. TVM-specific settings belong to
 the **Run**, while the Task supplies common Kubernetes settings.
 
-The Function keeps the reference to the IR produced by build. Each Compile Run
-records its own compiled Model key in `status.outputs.compiled_so`. The serve Run
-requires that versioned key in `so_model_path`; CORE does not take it from the
-Function. Another compile does not change the Model selected by an existing
-serve Run. For example:
+CORE selects the compiled Model before starting the runtime. Choose a profile that supplies the target. For a placement-only profile, set `target_architecture` to the matching preset. To pin a specific version, use `so_model_path` as shown below.
 
 ```yaml
 kind: tvm+serve:run
 spec:
   task: tvm+serve://my-project/<task-id>
   so_model_path: store://my-project/model/tvm-so/my-model-amd64:<compiled-model-id>
-  image: ghcr.io/scc-digitalhub/tvm-runtime-rust:0.26.0-r2
+  image: ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0
   served_name: my-model
   workers: 1
   resources: {cpu: "4", mem: 2Gi}
@@ -208,9 +203,10 @@ spec:
 
 | Run option | Default | Effect |
 | --- | --- | --- |
-| `so_model_path` | required | Versioned `tvm-so` Model key from the selected Compile Run's `status.outputs.compiled_so`. |
+| `target_architecture` | Execution profile | Target preset used for automatic selection. |
+| `so_model_path` | Automatic selection | Versioned `tvm-so` Model key from the selected Compile Run's `status.outputs.compiled_so`. |
 | `served_name` | Function name | Model name in `/v2/models/<name>` and `TVM_MODEL_NAME`. |
-| `image` | `RUNTIME_TVM_SERVE` | Runtime image for this Run. |
+| `image` | `RUNTIME_TVM_SERVE` (CPU) or `RUNTIME_TVM_SERVE_CUDA` (CUDA) | Runtime image for this Run. |
 | `replicas` | `1` | Number of pods. |
 | `workers` | `1` | Model copies and parallel requests per pod. |
 | `service_type` | `ClusterIP` | Kubernetes Service type. |
@@ -251,8 +247,9 @@ For each architecture, `.github/workflows/tvm-runtime-rust-image.yml`:
 
 1. compiles only the selected TVM runtime (`libtvm_runtime.so`, `libtvm_ffi.so`):
    natively on amd64 and arm64, cross-compiled for armv7;
-2. builds `tvm-serve`, embedding the TVM version and commit (armv7 also applies
-   `patches/tvm-ffi-rust-32bit.patch`);
+2. builds `tvm-serve`, embedding the TVM version and commit. On armv7,
+   `patches/tvm-ffi-rust-32bit.patch` preserves the C layout of the object header
+   and uses TVM's public iterator when visiting maps.
 3. runs the TVM runtime and inference transport tests on native amd64 and arm64 builds;
 4. builds the image and checks the libraries inside it (`ldd` and SHA-256);
 5. pushes `<tag>-<arch>`.
@@ -264,6 +261,8 @@ revisions and library hashes. The label `org.digitalhub.source.revision` identif
 runtime source commit; the existing TVM/FFI labels retain their meaning.
 
 The release workflow also invokes `tvm-runtime-rust-cuda-image.yml` for AMD64/ARM64.
+Set `RUNTIME_TVM_SERVE_CUDA` in CORE to a compatible Rust CUDA image to serve CUDA artifacts with Rust by default. The Run profile selects the node. After all workers load, the startup log records the selected backend and worker count.
+
 CUDA uses separate image tags and never replaces the CPU images.
 
 ## Development
