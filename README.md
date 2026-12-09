@@ -25,7 +25,7 @@ dhcli download model -p my-project -n my-model-amd64 -d ./my-model   # model.so 
 docker run --rm -p 8080:8080 -p 9000:9000 \
   -v "$PWD/my-model:/shared/model" \
   -e TVM_MODEL_NAME=my-model \
-  ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0
+  ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.2-tvm0.26.0
 
 curl http://localhost:8080/v2/models/my-model
 ```
@@ -184,7 +184,7 @@ Actual Jetson and AMD64 NVIDIA execution, accuracy, tuning and performance remai
 
 ## Use from DigitalHub CORE
 
-Set `RUNTIME_TVM_SERVE=ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0`
+Set `RUNTIME_TVM_SERVE=ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.2-tvm0.26.0`
 on CORE to use Rust by default, or set `image` on one serve Run. TVM-specific settings belong to
 the **Run**, while the Task supplies common Kubernetes settings.
 
@@ -195,7 +195,7 @@ kind: tvm+serve:run
 spec:
   task: tvm+serve://my-project/<task-id>
   so_model_path: store://my-project/model/tvm-so/my-model-amd64:<compiled-model-id>
-  image: ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0
+  image: ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.2-tvm0.26.0
   served_name: my-model
   workers: 1
   resources: {cpu: "4", mem: 2Gi}
@@ -228,13 +228,13 @@ for the Function/Task/Run relationship and target configuration.
 
 Push a project release tag `X.Y.Z` to build CPU and CUDA images automatically.
 Image tags include the project release and TVM version, for example
-`ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0`.
+`ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.2-tvm0.26.0`.
 To publish an existing source tag using the release workflow on `main`:
 
 ```bash
 gh workflow run tvm-runtime-rust-image.yml \
   --repo scc-digitalhub/digitalhub-tvm-rust --ref main \
-  -f release_tag=0.16.1 -f publish=true
+  -f release_tag=0.16.2 -f publish=true
 ```
 
 The source tag must include `scripts/release-images.json`, which pins TVM and TVM-FFI.
@@ -358,7 +358,7 @@ new tags. These guards do not publish any image by themselves.
 
 ## Project releases and image tags
 
-A project Git tag such as `0.16.1` identifies this repository's source release.
+A project Git tag such as `0.16.2` identifies this repository's source release.
 It is independent of Apache TVM (`0.26.0`) and CUDA (`13.2.1`). The supported
 TVM/FFI commits and dependency versions are recorded in `scripts/release-images.json`.
 Changing CUDA requires updating and validating its pinned build recipes as well.
@@ -367,8 +367,8 @@ Pushing a project tag `X.Y.Z` starts `tvm-runtime-rust-image.yml`. It builds CPU
 images from the exact source tag and generates these tags automatically:
 
 ```text
-ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0
-ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.1-tvm0.26.0-cuda13.2.1
+ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.2-tvm0.26.0
+ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.2-tvm0.26.0-cuda13.2.1
 ```
 
 Each tag is a multi-architecture index. Individual images have `-amd64` and
@@ -386,7 +386,7 @@ dependency configuration:
 
 ```bash
 gh workflow run tvm-runtime-rust-image.yml --ref main \
-  -f release_tag=0.16.1 -f publish=true
+  -f release_tag=0.16.2 -f publish=true
 ```
 
 The workflow recipe is taken from the selected ref; the source is resolved from
