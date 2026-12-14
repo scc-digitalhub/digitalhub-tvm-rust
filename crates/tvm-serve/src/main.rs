@@ -46,9 +46,9 @@ struct AppState {
 async fn main() -> anyhow::Result<()> {
     let model_dir = std::env::var("TVM_MODEL_DIR").unwrap_or_else(|_| "/shared/model".to_string());
     let model_name = std::env::var("TVM_MODEL_NAME").unwrap_or_else(|_| "model".to_string());
-    let port = env_u16("TVM_SERVE_PORT", 8080);
-    let grpc_port = env_u16("TVM_SERVE_GRPC_PORT", 9000);
-    let workers = env_usize("TVM_SERVE_WORKERS", 1);
+    let port = env_or("TVM_SERVE_PORT", 8080_u16);
+    let grpc_port = env_or("TVM_SERVE_GRPC_PORT", 9000_u16);
+    let workers = env_or("TVM_SERVE_WORKERS", 1_usize).max(1);
 
     // Each worker thread gets its own TVM thread pool of this size.
     let threads = std::env::var("TVM_NUM_THREADS").unwrap_or_else(|_| "default".to_string());
@@ -101,10 +101,10 @@ async fn main() -> anyhow::Result<()> {
         .layer(DefaultBodyLimit::max(1 << 30))
         .with_state(state);
 
-    let rest_addr = format!("0.0.0.0:{port}");
-    let listener = tokio::net::TcpListener::bind(&rest_addr).await?;
+    let rest_addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
+    let listener = tokio::net::TcpListener::bind(rest_addr).await?;
 
-    let grpc_addr: std::net::SocketAddr = format!("0.0.0.0:{grpc_port}").parse()?;
+    let grpc_addr = std::net::SocketAddr::from(([0, 0, 0, 0], grpc_port));
     let grpc_service = grpc::GrpcInferenceServiceServer::new(grpc::InferenceService {
         handle: grpc_handle,
     })
@@ -143,19 +143,10 @@ async fn shutdown_signal() -> std::io::Result<()> {
     tokio::signal::ctrl_c().await
 }
 
-fn env_u16(key: &str, default: u16) -> u16 {
+fn env_or<T: std::str::FromStr>(key: &str, default: T) -> T {
     std::env::var(key)
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(default)
-}
-
-// Clamps to >= 1: the pool needs at least one worker.
-fn env_usize(key: &str, default: usize) -> usize {
-    std::env::var(key)
-        .ok()
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&n| n >= 1)
         .unwrap_or(default)
 }
 
